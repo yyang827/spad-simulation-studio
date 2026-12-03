@@ -16,9 +16,52 @@ def visionsim_executable():
     return shutil.which('visionsim')
 
 def run(cmd, cwd):
-    result = subprocess.run([str(x) for x in cmd], cwd=cwd, capture_output=True, text=True, errors='replace', timeout=600)
+    result = subprocess.run(
+        [str(x) for x in cmd],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        errors='replace',
+        timeout=600
+    )
     if result.returncode:
-        raise RuntimeError((result.stdout+'\n'+result.stderr)[-4000:])
+        raise RuntimeError(
+            'Command: ' + str(cmd)
+            + '\nSTDOUT:\n' + result.stdout
+            + '\nSTDERR:\n' + result.stderr
+        )
+
+
+def diagnose_blender(blender, cwd):
+    script = """
+import sys
+import importlib.util
+import bpy
+
+print("Blender version:", bpy.app.version_string)
+print("Python version:", sys.version)
+print("Python executable:", sys.executable)
+print("Python paths:", sys.path)
+
+for name in ["visionsim", "rpyc", "peewee", "torch", "numpy", "scipy"]:
+    try:
+        spec = importlib.util.find_spec(name)
+        print(name, ":", spec.origin if spec else "MISSING")
+    except Exception as e:
+        print(name, ":", str(e))
+"""
+
+    result = subprocess.run(
+        [blender, '--background', '--factory-startup',
+         '--python-expr', script],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        errors='replace',
+        timeout=60
+    )
+
+    return result.stdout + '\n' + result.stderr
 
 def decode_frame(folder, entry, width):
     path = folder / entry['file_path']
@@ -40,7 +83,18 @@ def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, lig
     cmd=[vs,'blender.render-animation',blend,output,'--frame-start','1','--frame-end',frames,'--config.width',width,'--config.height',width,'--config.no-autoexec']
     if depth: cmd.append('--config.include-depths')
     if flow: cmd.append('--config.include-flows')
-    run(cmd,workdir)
+
+    try:
+        run(cmd, workdir)
+    except RuntimeError as e:
+        diagnostics = diagnose_blender(blender, workdir)
+        raise RuntimeError(
+            'BLENDER DIAGNOSTICS:\n'
+            + diagnostics
+            + '\nVISIONSIM ERROR:\n'
+            + str(e)
+        ) from e
+
     spad=output/'spad'
     run([vs,'emulate.spad','--input-dir',output/'frames','--output-dir',spad,'--factor',factor,'--seed',seed],workdir)
     meta=json.loads((spad/'transforms.json').read_text())
