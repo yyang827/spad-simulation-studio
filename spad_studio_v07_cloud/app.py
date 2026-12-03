@@ -7,8 +7,12 @@ import cv2
 import streamlit as st
 from engine import FACTORS, download_youtube, generate_zip, read_image_zip, read_video, accumulate_from_zip
 
-st.set_page_config(page_title='SPAD Simulation Studio v0.7', layout='wide')
-page = st.sidebar.radio('Workspace', ['Dataset Generator', 'SPAD Data Converter'])
+st.set_page_config(page_title='SPAD Simulation Studio v0.8', layout='wide')
+page = st.sidebar.radio('Workspace', ['Dataset Generator', 'Virtual Camera Simulation', 'SPAD Data Converter'])
+if page == 'Virtual Camera Simulation':
+    from virtual_camera_ui import show
+    show()
+    st.stop()
 if page == 'SPAD Data Converter':
     import io
     import zipfile
@@ -72,9 +76,9 @@ if page == 'SPAD Data Converter':
             except Exception as e:
                 st.error(str(e))
     st.stop()
-st.title('SPAD Simulation Studio v0.7')
+st.title('SPAD Simulation Studio v0.8')
 st.caption('Video / YouTube / rendered RGB → temporal sampling → binary SPAD dataset')
-st.info('Research prototype. Built-in Blender scenes are available when Blender is installed on the server. VisionSIM, arbitrary .blend uploads and neural RIFE are not integrated.')
+st.info('Research prototype. Built-in Blender scenes are available when Blender is installed on the server. VisionSIM is available in the separate Virtual Camera workspace when configured. Arbitrary .blend uploads are disabled. RIFE requires a separate executable.')
 
 source_type = st.radio('1 · Data source', ['Local video (MP4 / MOV / MKV / AVI / WEBM)', 'YouTube URL (authorized videos)', 'Blender / VisionSIM rendered frames ZIP', 'Built-in Blender scene (server rendering)'])
 uploaded = None
@@ -246,4 +250,4 @@ if st.session_state.result is not None:
         st.json(meta)
 
 st.divider()
-st.markdown('**Available:** local videos, authorized YouTube retrieval, rendered image ZIP, temporal sampling, Bernoulli SPAD simulation, ZIP export, start/end position, sampled preview selection and photon accumulation. **Not yet integrated:** VisionSIM scene rendering, user-uploaded .blend execution, full per-frame browser playback, calibrated sensor model. RIFE requires a separate executable.')
+st.markdown('**Available:** local videos, authorized YouTube retrieval, rendered image ZIP, temporal sampling, Bernoulli SPAD simulation, ZIP export, start/end position, sampled preview selection and photon accumulation. **Not supported in this workspace:** VisionSIM scene rendering, user-uploaded .blend execution, full per-frame browser playback, calibrated sensor model. RIFE requires a separate executable.')

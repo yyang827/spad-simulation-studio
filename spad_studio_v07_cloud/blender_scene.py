@@ -15,7 +15,10 @@ assert 2 <= a.frames <= 60 and 64 <= a.width <= 512 and 1 <= a.fps <= 120
 out = Path(a.output); out.mkdir(parents=True, exist_ok=True)
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
 scene=bpy.context.scene
-scene.render.engine='BLENDER_EEVEE_NEXT' if bpy.app.version >= (4,2,0) else 'BLENDER_EEVEE'
+try:
+    scene.render.engine = 'BLENDER_EEVEE_NEXT'
+except TypeError:
+    scene.render.engine = 'BLENDER_EEVEE'
 scene.render.resolution_x=a.width; scene.render.resolution_y=round(a.width*9/16)
 scene.render.resolution_percentage=100; scene.render.fps=a.fps
 scene.render.image_settings.file_format='PNG'; scene.render.image_settings.color_mode='RGB'
