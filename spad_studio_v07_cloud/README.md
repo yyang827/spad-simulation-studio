@@ -1,6 +1,18 @@
-# SPAD Simulation Studio v0.8.4
+# SPAD Simulation Studio v0.8.5
 
-Local Research Edition — experimental web interface for generating simulated single-photon avalanche diode (SPAD) datasets.
+**Research Workbench Edition** — experimental web interface for generating simulated single-photon avalanche diode (SPAD) datasets.
+
+The studio integrates existing simulation tools into a graphical workflow for researchers who may not be familiar with Blender or VisionSIM command-line tools.
+
+![Virtual Camera Simulation workbench](screenshots/virtual_camera.png)
+
+*Actual local run: rendered RGB, binary SPAD, depth and optical flow previews, eight-frame mean accumulation, and configurable simulation properties.*
+
+## What is new in v0.8.5
+
+- Light research-workbench theme and top-level workspace navigation.
+- Side-by-side camera previews and grouped, collapsible simulation properties.
+- All three existing workspaces passed developer-reported local functional checks. This release focuses on interface improvements, not a new sensor model.
 
 ## Workspaces
 
@@ -29,7 +41,7 @@ Select Virtual Camera Simulation, Rotating Cube, 120 FPS, 5 frames, 128 pixels, 
 
 The core workflow has run successfully on the developer's Windows computer using Blender 5.2 and VisionSIM 0.2.0. The new installation scripts and unified Python 3.12 environment require testing on a fresh installation. macOS and Linux are not validated. Free Streamlit hosting has rendered basic Blender scenes but the full VisionSIM workflow timed out; complete cloud support is not claimed.
 
-VisionSIM factor is not calibrated PPP. The native model is idealized, not a calibrated physical sensor model; PDE, dead time and afterpulsing are not validated. Video inputs do not provide true depth or camera pose. Ground truth accuracy has not been quantitatively validated. Only trusted bundled scenes are supported; arbitrary uploaded .blend files are intentionally disabled. Subprocess timeouts are not a security sandbox. Use only authorized videos. Do not commit private datasets, credentials or virtual environments.
+VisionSIM factor is not calibrated PPP. The native model is idealized, not a calibrated physical sensor model; PDE, dead time and afterpulsing are not validated. Video inputs do not provide true depth or camera pose. Preliminary optical-flow alignment tests are reported below; absolute flow accuracy, depth accuracy and physical sensor accuracy remain unvalidated. Only trusted bundled scenes are supported; arbitrary uploaded .blend files are intentionally disabled. Subprocess timeouts are not a security sandbox. Use only authorized videos. Do not commit private datasets, credentials or virtual environments.
 
 ## Dependencies and attribution
 
@@ -53,7 +65,7 @@ decoded, and processed using Python.
 - Random seed: 42
 
 Multi-frame accumulation reduces visible random noise
-while preserving the overall scene structure.
+while preserving the overall scene structure, although motion can introduce blur.
 
 The validation script is available
 [here](../validation/validate_dataset.py).
@@ -61,3 +73,41 @@ The validation script is available
 This experiment demonstrates basic dataset usability,
 not physical accuracy against real SPAD cameras.
 
+
+## Preliminary Motion and Optical Flow Experiments
+
+An independent Python experiment used RGB-based Farneback optical flow to align binary SPAD frames before averaging. The resulting preview showed qualitative improvement in some cube edges compared with uncompensated averaging. This is not a SPAD-only flow method or a quantitative reconstruction benchmark.
+
+A separate experiment used exported VisionSIM flow EXR data to align adjacent RGB frames in the 12-frame rotating-cube sequence. The tested mapping used the B and A channels with horizontal sign reversal.
+
+| RGB alignment metric | Result |
+| --- | ---: |
+| Mean MSE before alignment | 0.00018606489 |
+| Mean MSE after alignment | 0.000059333095 |
+| Relative reduction in mean MSE | 68.11% |
+| Improved adjacent frame pairs | 11 / 11 |
+
+These are developer-reported preliminary results on one simulated sequence. They measure RGB alignment, not SPAD reconstruction accuracy or absolute optical-flow accuracy. One pair showed only a small improvement. The motion-compensation and flow-validation scripts and plots are not included in this documentation update.
+
+## Example Local Performance
+
+Single Windows run: Rotating Cube, linear camera travel 0.5 Blender units, object rotation 30 degrees, 12 frames at 120 FPS, 256 x 256 pixels, light energy 650, VisionSIM factor 1.0, seed 42, depth and optical flow enabled.
+
+| Stage | Seconds |
+| --- | ---: |
+| Create Blender scene | 1.125 |
+| Check dependencies | 0.015 |
+| VisionSIM startup and ground truth rendering | 8.782 |
+| Generate SPAD frames | 2.140 |
+| Validate and decode outputs | 0.047 |
+| Package dataset | 0.078 |
+| Total before report | 12.203 |
+
+Mean detection fraction: 0.2379. Timings are from one run and are not a general performance guarantee.
+
+## Future Work
+
+- Publish reproducible motion-compensation and optical-flow validation experiments.
+- Evaluate static-scene accumulation and motion compensation quantitatively.
+- Compare simulated measurements with real SPAD data under matched conditions.
+- Test fresh Windows installations and investigate cloud deployment limitations.
