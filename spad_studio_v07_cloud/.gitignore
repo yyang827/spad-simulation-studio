@@ -1,0 +1,9 @@
+.venv-visionsim/
+__pycache__/
+logs/
+visionsim_test_output/
+visionsim_motion_output/
+visionsim_test.blend
+visionsim_motion.blend
+spad_preview.png
+spad_accumulation.png

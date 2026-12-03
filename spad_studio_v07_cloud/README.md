@@ -1,23 +1,36 @@
-# SPAD Simulation Studio v0.7
+# SPAD Simulation Studio v0.8.4
 
-Research prototype: RGB videos, authorized YouTube videos, RGB frame ZIPs, and **trusted built-in Blender scenes** → temporal interpolation → Bernoulli SPAD packed NPY ZIP. Separate NPY→PNG converter with automatic ZIP width detection.
+Local Research Edition — experimental web interface for generating simulated single-photon avalanche diode (SPAD) datasets.
 
-## Windows local run
+## Workspaces
+
+- Dataset Generator: local videos, authorized YouTube videos, RGB frame ZIPs and trusted built-in Blender scenes; optional temporal interpolation and idealized Bernoulli sampling.
+- Virtual Camera Simulation: direct Blender rendering with VisionSIM, without image interpolation; configurable camera motion, scene, frame rate, resolution and lighting. Export RGB, packed binary SPAD, camera metadata and optional depth and optical flow EXR files. Synchronized previews and progress diagnostics are included.
+- SPAD Data Converter: legacy per-frame packed NPY to PNG conversion. Native multi-frame VisionSIM arrays are not supported by this converter.
+
+## Windows installation
+
+Install 64-bit Python 3.12, Blender (5.2 tested) and FFmpeg. Make Blender and FFmpeg available on PATH. Download or clone this repository and open PowerShell in `spad_studio_v07_cloud`.
 
 ```powershell
-cd F:\spad_studio_v07
-py -m pip install -r requirements.txt
-py -m streamlit run app.py --server.port 8502
+powershell -NoProfile -ExecutionPolicy Bypass -File .\setup_windows.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\run_windows.ps1
 ```
 
-Blender scenes need Blender 4.2+ on the server. Set `BLENDER_EXECUTABLE` to your Blender executable (e.g. `F:\blender-4.2.23-windows-x64\blender.exe`) or add Blender to PATH. For Streamlit Community Cloud, `packages.txt` requests apt Blender, **but its installation, version, memory usage, and rendering performance are not guaranteed**. If deployment fails, use a separate Blender worker/server.
+If Blender is not on PATH, pass `-BlenderExecutable "C:\path\to\blender.exe"` to both scripts, replacing the example path. Setup creates or reuses `.venv-visionsim`, installs requirements and runs VisionSIM post-install (which installs dependencies into Blender's Python environment). Internet access, disk space and permission to modify that environment are required. Review scripts before running them; the execution policy override applies only to the launched process.
 
-## Cloud deployment
+Open http://localhost:8501. Stop with Ctrl+C. No public network binding is enabled by the launch script.
 
-Upload root files to a GitHub repository, deploy `app.py` on Streamlit Community Cloud. Check deployment logs for Blender installation and OpenCV dependencies. Avoid large jobs on free compute. Do not commit videos or private data. YouTube downloading may fail due to restrictions.
+## First test
 
-## Safety and limitations
+Select Virtual Camera Simulation, Rotating Cube, 120 FPS, 5 frames, 128 pixels, Linear camera motion, travel 0.5, rotation 30 degrees, light 650, factor 1, seed 42. Enable depth and flow. Generate and inspect previews and download the dataset ZIP.
 
-Only bundled scene names can be executed; uploaded `.blend` files are intentionally NOT supported. Blender scenes may embed Python code, and public arbitrary scene rendering requires isolated workers, strict resource quotas, and an abuse prevention layer. Rendering has a 180-second subprocess timeout, but is not a full resource sandbox. No calibrated SPAD physics (PDE, dead time, afterpulsing). RIFE not bundled. The 60-frame limit applies to source video frames and built-in scene renders.
+## Status and limitations
 
-ZIP metadata now includes `image_width` and `image_height`. Old dataset ZIPs can infer width from RGB reference PNGs. Standalone packed NPY files still require width input: packed bytes do not preserve padding information.
+The core workflow has run successfully on the developer's Windows computer using Blender 5.2 and VisionSIM 0.2.0. The new installation scripts and unified Python 3.12 environment require testing on a fresh installation. macOS and Linux are not validated. Free Streamlit hosting has rendered basic Blender scenes but the full VisionSIM workflow timed out; complete cloud support is not claimed.
+
+VisionSIM factor is not calibrated PPP. The native model is idealized, not a calibrated physical sensor model; PDE, dead time and afterpulsing are not validated. Video inputs do not provide true depth or camera pose. Ground truth accuracy has not been quantitatively validated. Only trusted bundled scenes are supported; arbitrary uploaded .blend files are intentionally disabled. Subprocess timeouts are not a security sandbox. Use only authorized videos. Do not commit private datasets, credentials or virtual environments.
+
+## Dependencies and attribution
+
+Built with Streamlit, Blender, VisionSIM, NumPy, OpenCV, Pillow, yt-dlp and psutil. See [VisionSIM](https://github.com/wision-lab/visionsim) and [Blender](https://www.blender.org/) for upstream documentation, licensing and citation information. This project is an integration prototype, not a replacement for those tools.
