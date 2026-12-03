@@ -88,8 +88,18 @@ def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, lig
     cloud_env = None
 
     if os.name == 'posix' and Path('/usr/bin/python3.13').exists():
-        from cloud_setup import setup_blender_dependencies
+        from cloud_setup import (
+            setup_blender_dependencies,
+            create_blender_wrapper
+        )
+
         cloud_env = setup_blender_dependencies()
+        wrapper = create_blender_wrapper(blender)
+
+        cmd.extend([
+            '--config.executable',
+            wrapper
+        ])
 
     try:
         run(cmd, workdir, env=cloud_env)

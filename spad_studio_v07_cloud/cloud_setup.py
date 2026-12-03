@@ -36,11 +36,21 @@ def setup_blender_dependencies():
 
         marker.touch()
 
-    env = os.environ.copy()
-    old_path = env.get("PYTHONPATH", "")
+    return os.environ.copy()
 
-    env["PYTHONPATH"] = str(DEPS) + (
-        os.pathsep + old_path if old_path else ""
+def create_blender_wrapper(blender):
+    import shlex
+
+    wrapper = DEPS / "blender-wrapper"
+
+    script = (
+        "#!/bin/sh\n"
+        f"export PYTHONPATH={shlex.quote(str(DEPS))}\n"
+        f"exec {shlex.quote(str(blender))} "
+        '--python-use-system-env "$@"\n'
     )
 
-    return env
+    wrapper.write_text(script, encoding="utf-8")
+    wrapper.chmod(0o755)
+
+    return str(wrapper)
