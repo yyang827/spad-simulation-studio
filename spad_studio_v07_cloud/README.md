@@ -34,3 +34,30 @@ VisionSIM factor is not calibrated PPP. The native model is idealized, not a cal
 ## Dependencies and attribution
 
 Built with Streamlit, Blender, VisionSIM, NumPy, OpenCV, Pillow, yt-dlp and psutil. See [VisionSIM](https://github.com/wision-lab/visionsim) and [Blender](https://www.blender.org/) for upstream documentation, licensing and citation information. This project is an integration prototype, not a replacement for those tools.
+
+
+## Preliminary Dataset Validation
+
+The generated SPAD dataset was independently loaded,
+decoded, and processed using Python.
+
+![SPAD Accumulation Test](../validation/validation_result.png)
+
+### Experimental Settings
+
+- Scene: Rotating Cube
+- Resolution: 256 x 256
+- Frame rate: 120 FPS
+- Number of frames: 12
+- VisionSIM factor: 1.0
+- Random seed: 42
+
+Multi-frame accumulation reduces visible random noise
+while preserving the overall scene structure.
+
+The validation script is available
+[here](../validation/validate_dataset.py).
+
+This experiment demonstrates basic dataset usability,
+not physical accuracy against real SPAD cameras.
+
