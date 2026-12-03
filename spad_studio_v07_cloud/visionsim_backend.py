@@ -15,22 +15,23 @@ def visionsim_executable():
         if p.is_file(): return str(p)
     return shutil.which('visionsim')
 
-def run(cmd, cwd):
+def run(cmd, cwd, env=None):
     result = subprocess.run(
         [str(x) for x in cmd],
         cwd=cwd,
+        env=env,
         capture_output=True,
         text=True,
         errors='replace',
         timeout=600
     )
+
     if result.returncode:
         raise RuntimeError(
             'Command: ' + str(cmd)
             + '\nSTDOUT:\n' + result.stdout
             + '\nSTDERR:\n' + result.stderr
         )
-
 
 def diagnose_blender(blender, cwd):
     script = """
@@ -84,8 +85,14 @@ def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, lig
     if depth: cmd.append('--config.include-depths')
     if flow: cmd.append('--config.include-flows')
 
+    cloud_env = None
+
+    if os.name == 'posix' and Path('/usr/bin/python3.13').exists():
+        from cloud_setup import setup_blender_dependencies
+        cloud_env = setup_blender_dependencies()
+
     try:
-        run(cmd, workdir)
+        run(cmd, workdir, env=cloud_env)
     except RuntimeError as e:
         diagnostics = diagnose_blender(blender, workdir)
         raise RuntimeError(
