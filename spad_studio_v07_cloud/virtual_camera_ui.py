@@ -42,8 +42,8 @@ def show_preview(column, blob, kind, frame, enabled):
 
 
 def show():
-    st.title('Virtual Camera Simulation · v0.8.1')
-    st.caption('Direct Blender rendering → VisionSIM binary SPAD. No image interpolation.')
+    st.title('Virtual Camera Simulation · v0.8.2')
+    st.caption('Direct Blender rendering →VisionSIM binary SPAD. No image interpolation.')
     ready=bool(blender_executable() and visionsim_executable())
     st.write('Blender:', 'available' if blender_executable() else 'missing', '| VisionSIM:', 'available' if visionsim_executable() else 'missing')
     st.info('Local research prototype. VisionSIM factor is not calibrated PPP. Only trusted built-in scenes are supported.')
@@ -62,10 +62,24 @@ def show():
         go=st.form_submit_button('Render and simulate',disabled=not ready)
     if go:
         st.session_state.pop('virtual_result',None)
+        status = st.status('Starting simulation', expanded=True)
+        stage_box = status.empty()
+        timing_box = status.empty()
+        log_box = status.empty()
+        current = ['Starting simulation']
+        def progress(stage, timings, elapsed, total, log):
+            current[0] = stage
+            status.update(label=f'{stage} | {total:.1f}s elapsed')
+            stage_box.write(f'Current stage: {elapsed:.1f}s')
+            timing_box.markdown('  \n'.join(f'Completed: {k} — {v:.2f}s' for k,v in timings.items()))
+            log_box.code(log[-12000:] or 'Waiting for output...', language='text')
         try:
-            with st.spinner('Rendering and simulating…'), tempfile.TemporaryDirectory() as td:
-                st.session_state.virtual_result=simulate(td,scene,frames,fps,width,motion,distance,rotation,light,factor,int(seed),depth,flow)
-        except Exception as exc: st.error(str(exc))
+            with tempfile.TemporaryDirectory() as td:
+                st.session_state.virtual_result=simulate(td,scene,frames,fps,width,motion,distance,rotation,light,factor,int(seed),depth,flow,progress=progress)
+            status.update(label='Simulation complete', state='complete', expanded=False)
+        except Exception as exc:
+            status.update(label='Failed: '+current[0], state='error', expanded=True)
+            st.error(str(exc))
     if 'virtual_result' not in st.session_state: return
     blob,meta,rgb,bits,settings=st.session_state.virtual_result
     n=len(bits)
@@ -81,5 +95,7 @@ def show():
     st.write(f'Mean detection fraction: {bits.mean():.4f}')
     with st.expander('Camera pose and intrinsics'): st.json(meta)
     with st.expander('Run settings'): st.json(settings)
+    with st.expander('Performance summary', expanded=True):
+        st.json(settings.get('performance', {}))
     st.download_button('Download native VisionSIM dataset ZIP',blob,'visionsim_dataset.zip','application/zip')
     st.caption('Native multi-frame NPY files are not compatible with the legacy single-frame converter. Original depth and flow EXR files are preserved.')

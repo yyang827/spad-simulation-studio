@@ -1,11 +1,11 @@
 import os
-import subprocess
+from command_monitor import run_command
 from pathlib import Path
 
 DEPS = Path.home() / ".spad_blender_deps"
 
 
-def setup_blender_dependencies():
+def setup_blender_dependencies(progress=None):
     DEPS.mkdir(parents=True, exist_ok=True)
 
     marker = DEPS / ".installed"
@@ -20,19 +20,7 @@ def setup_blender_dependencies():
             "visionsim==0.2.0"
         ]
 
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=900
-        )
-
-        if result.returncode != 0:
-            raise RuntimeError(
-                "Cloud dependency installation failed:\n"
-                + result.stdout + "\n"
-                + result.stderr
-            )
+        run_command(cmd, timeout=900, progress=progress)
 
         marker.touch()
 

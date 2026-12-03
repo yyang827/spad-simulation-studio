@@ -1,5 +1,6 @@
 """Local VisionSIM CLI bridge; no uploaded Blender scripts or scenes."""
-import os, shutil, subprocess, json, io, zipfile
+import os, shutil, subprocess, json, io, zipfile, time
+from command_monitor import run_command
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -15,23 +16,8 @@ def visionsim_executable():
         if p.is_file(): return str(p)
     return shutil.which('visionsim')
 
-def run(cmd, cwd, env=None):
-    result = subprocess.run(
-        [str(x) for x in cmd],
-        cwd=cwd,
-        env=env,
-        capture_output=True,
-        text=True,
-        errors='replace',
-        timeout=600
-    )
-
-    if result.returncode:
-        raise RuntimeError(
-            'Command: ' + str(cmd)
-            + '\nSTDOUT:\n' + result.stdout
-            + '\nSTDERR:\n' + result.stderr
-        )
+def run(cmd, cwd, env=None, progress=None):
+    return run_command(cmd, cwd=cwd, env=env, progress=progress)
 
 def diagnose_blender(blender, cwd):
     script = """
@@ -73,19 +59,34 @@ def decode_frame(folder, entry, width):
         raise ValueError('Packed width mismatch')
     return np.unpackbits(arr[int(entry['offset'])], axis=1, count=width, bitorder='big')
 
-def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, light, factor, seed, depth, flow):
+def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, light, factor, seed, depth, flow, progress=None):
+    started = time.monotonic()
+    timings = {}
+    stage = None
+    stage_start = started
+    def report(log=""):
+        if progress: progress(stage, dict(timings), time.monotonic()-stage_start, time.monotonic()-started, log)
+    def begin(name):
+        nonlocal stage, stage_start
+        if stage is not None: timings[stage] = round(time.monotonic()-stage_start, 3)
+        stage = name
+        stage_start = time.monotonic()
+        report()
     workdir = Path(workdir).resolve()
     blender, vs = blender_executable(), visionsim_executable()
     if not blender or not vs: raise RuntimeError('Blender and VisionSIM must be installed locally.')
     if scene not in SCENES or motion not in ('Static','Linear','Orbit') or not 2<=frames<=120 or width not in (128,256,512) or not 1<=fps<=1000 or not .01<=factor<=5:
         raise ValueError('Invalid simulation settings')
     blend=workdir/'scene.blend'; output=workdir/'dataset'
-    run([blender,'--background','--factory-startup','--python-exit-code','1','--python',ROOT/'virtual_camera_scene.py','--','--scene',scene,'--output',blend,'--frames',frames,'--width',width,'--fps',fps,'--motion',motion,'--distance',distance,'--rotation',rotation,'--light',light],workdir)
+    begin("Create Blender scene")
+    run([blender,'--background','--factory-startup','--python-exit-code','1','--python',ROOT/'virtual_camera_scene.py','--','--scene',scene,'--output',blend,'--frames',frames,'--width',width,'--fps',fps,'--motion',motion,'--distance',distance,'--rotation',rotation,'--light',light],workdir,progress=report)
     cmd=[vs,'blender.render-animation',blend,output,'--frame-start','1','--frame-end',frames,'--config.width',width,'--config.height',width,'--config.no-autoexec']
     if depth: cmd.append('--config.include-depths')
     if flow: cmd.append('--config.include-flows')
 
+    begin("Check cloud dependencies")
     cloud_env = None
+    diagnostic_executable = blender
 
     if os.name == 'posix' and Path('/usr/bin/python3.13').exists():
         from cloud_setup import (
@@ -93,18 +94,20 @@ def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, lig
             create_blender_wrapper
         )
 
-        cloud_env = setup_blender_dependencies()
+        cloud_env = setup_blender_dependencies(progress=report)
         wrapper = create_blender_wrapper(blender)
+        diagnostic_executable = wrapper
 
         cmd.extend([
             '--config.executable',
             wrapper
         ])
 
+    begin("VisionSIM startup and ground truth rendering")
     try:
-        run(cmd, workdir, env=cloud_env)
-    except RuntimeError as e:
-        diagnostics = diagnose_blender(blender, workdir)
+        run(cmd, workdir, env=cloud_env, progress=report)
+    except (RuntimeError, TimeoutError) as e:
+        diagnostics = diagnose_blender(diagnostic_executable, workdir)
         raise RuntimeError(
             'BLENDER DIAGNOSTICS:\n'
             + diagnostics
@@ -112,8 +115,10 @@ def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, lig
             + str(e)
         ) from e
 
+    begin('Generate SPAD frames')
     spad=output/'spad'
-    run([vs,'emulate.spad','--input-dir',output/'frames','--output-dir',spad,'--factor',factor,'--seed',seed],workdir)
+    run([vs,'emulate.spad','--input-dir',output/'frames','--output-dir',spad,'--factor',factor,'--seed',seed],workdir,progress=report)
+    begin('Validate and decode outputs')
     meta=json.loads((spad/'transforms.json').read_text())
     entries=meta['frames']; rgb_paths=sorted((output/'frames').rglob('*.png'))
     if len(entries)!=frames or len(rgb_paths)!=frames or abs(float(meta['fps'])-fps)>1e-6 or int(meta['w'])!=width or int(meta['h'])!=width:
@@ -124,10 +129,16 @@ def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, lig
     if bits.shape!=(frames,width,width,3): raise ValueError('Unexpected decoded shape')
     rgb=[np.array(Image.open(p).convert('RGB')) for p in rgb_paths]
     settings=dict(scene=scene,frames=frames,fps=fps,width=width,motion=motion,distance=distance,rotation=rotation,light=light,visionsim_factor=factor,seed=seed,depth=depth,flow=flow,temporal_method='direct Blender rendering',bitorder_assumption='big')
+    begin('Package dataset')
     buf=io.BytesIO()
     with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
         for p in output.rglob('*'):
             if p.is_file(): z.write(p,p.relative_to(output).as_posix())
         z.write(blend,'scene.blend')
         z.writestr('studio_settings.json',json.dumps(settings,indent=2))
+    begin('Complete')
+    performance = {'stage_seconds': timings, 'total_seconds_before_report': round(time.monotonic()-started, 3)}
+    with zipfile.ZipFile(buf, 'a', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('performance.json', json.dumps(performance, indent=2))
+    settings['performance'] = performance
     return buf.getvalue(),meta,rgb,bits,settings
