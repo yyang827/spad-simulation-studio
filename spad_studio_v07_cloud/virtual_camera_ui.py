@@ -1,4 +1,12 @@
 import tempfile
+import time
+import os
+import traceback
+from pathlib import Path
+try:
+    import psutil
+except ImportError:
+    psutil = None
 import io
 import zipfile
 from pathlib import PurePosixPath
@@ -42,7 +50,7 @@ def show_preview(column, blob, kind, frame, enabled):
 
 
 def show():
-    st.title('Virtual Camera Simulation · v0.8.2')
+    st.title('Virtual Camera Simulation · v0.8.4')
     st.caption('Direct Blender rendering →VisionSIM binary SPAD. No image interpolation.')
     ready=bool(blender_executable() and visionsim_executable())
     st.write('Blender:', 'available' if blender_executable() else 'missing', '| VisionSIM:', 'available' if visionsim_executable() else 'missing')
@@ -62,24 +70,79 @@ def show():
         go=st.form_submit_button('Render and simulate',disabled=not ready)
     if go:
         st.session_state.pop('virtual_result',None)
-        status = st.status('Starting simulation', expanded=True)
-        stage_box = status.empty()
-        timing_box = status.empty()
-        log_box = status.empty()
+        st.subheader('Simulation progress')
+        status = st.empty()
+        stage_box = st.empty()
+        timing_box = st.empty()
+        resource_box = st.empty()
+        log_box = st.empty()
+        stages = (
+            'Create Blender scene', 'Check cloud dependencies',
+            'VisionSIM startup and ground truth rendering',
+            'Generate SPAD frames', 'Validate and decode outputs',
+            'Package dataset',
+        )
+        latest_timings = {}
+        def show_stages(stage, timings, elapsed=0, failed=False):
+            rows = []
+            for name in stages:
+                if name in timings:
+                    rows.append(f'✓ **Completed:** {name} — {timings[name]:.2f}s')
+                elif name == stage:
+                    label = 'Failed' if failed else 'Running'
+                    rows.append(f'**{label}: {name} — {elapsed:.1f}s**')
+                else:
+                    rows.append(f'○ Pending: {name}')
+            timing_box.markdown('  \n'.join(rows))
+        status.info('Starting simulation')
+        show_stages(None, {})
         current = ['Starting simulation']
-        def progress(stage, timings, elapsed, total, log):
-            current[0] = stage
-            status.update(label=f'{stage} | {total:.1f}s elapsed')
-            stage_box.write(f'Current stage: {elapsed:.1f}s')
-            timing_box.markdown('  \n'.join(f'Completed: {k} — {v:.2f}s' for k,v in timings.items()))
-            log_box.code(log[-12000:] or 'Waiting for output...', language='text')
-        try:
-            with tempfile.TemporaryDirectory() as td:
-                st.session_state.virtual_result=simulate(td,scene,frames,fps,width,motion,distance,rotation,light,factor,int(seed),depth,flow,progress=progress)
-            status.update(label='Simulation complete', state='complete', expanded=False)
-        except Exception as exc:
-            status.update(label='Failed: '+current[0], state='error', expanded=True)
-            st.error(str(exc))
+        last_update = [0.0]
+        last_total = [0.0]
+        with tempfile.TemporaryDirectory() as td:
+            log_path = Path(td) / 'simulation.log'
+            with log_path.open('w', encoding='utf-8') as log_file:
+                def sink(line):
+                    log_file.write(time.strftime('%H:%M:%S') + ' ' + str(line) + '\n')
+                    log_file.flush()
+                def progress(stage, timings, elapsed, total, log):
+                    changed = current[0] != stage
+                    current[0] = stage
+                    last_total[0] = total
+                    if not changed and time.monotonic()-last_update[0] < 1:
+                        return
+                    last_update[0] = time.monotonic()
+                    latest_timings.update(timings)
+                    status.info(f'{stage} | {total:.1f}s elapsed')
+                    stage_box.write(f'Current stage: {elapsed:.1f}s')
+                    show_stages(stage, timings, elapsed)
+                    if psutil:
+                        try:
+                            root = psutil.Process(os.getpid())
+                            processes = [root] + root.children(recursive=True)
+                            rss = sum(p.memory_info().rss for p in processes if p.is_running())
+                            resource_box.caption(f'Process-tree RSS: {rss/1024**2:.0f} MiB (shared pages may be counted twice) | System CPU: {psutil.cpu_percent():.0f}% (not app quota)')
+                        except (psutil.Error, OSError): pass
+                    log_box.code(log[-12000:] or 'No new subprocess output.', language='text')
+                try:
+                    st.session_state.virtual_result=simulate(td,scene,frames,fps,width,motion,distance,rotation,light,factor,int(seed),depth,flow,progress=progress,log_sink=sink)
+                    status.success('Simulation complete')
+                    show_stages('Complete', latest_timings)
+                    stage_box.write(f'Total elapsed: {last_total[0]:.2f}s')
+                    log_box.empty()
+                    sink('Simulation complete')
+                except Exception as exc:
+                    sink(traceback.format_exc())
+                    status.error('Failed: '+current[0])
+                    show_stages(current[0], latest_timings, failed=True)
+                    st.error(str(exc)[-4000:])
+            st.session_state.virtual_logs = log_path.read_text(encoding='utf-8')
+    if 'virtual_logs' in st.session_state:
+        logs = st.session_state.virtual_logs
+        st.download_button('Download full simulation logs', logs, 'simulation.log.txt', 'text/plain')
+        with st.expander('Full logs (select and copy)'):
+            st.code(logs, language='text')
+        st.caption('Full logs are available after completion or failure. Logs may contain local paths; review before sharing.')
     if 'virtual_result' not in st.session_state: return
     blob,meta,rgb,bits,settings=st.session_state.virtual_result
     n=len(bits)
