@@ -3,3 +3,4 @@ numpy>=1.24,<3
 opencv-python-headless>=4.8
 Pillow>=10
 yt-dlp>=2025.1
+visionsim==0.2.0
