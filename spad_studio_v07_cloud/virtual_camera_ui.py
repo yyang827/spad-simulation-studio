@@ -13,6 +13,7 @@ from pathlib import PurePosixPath
 from PIL import Image
 import numpy as np
 import streamlit as st
+from ui_styles import stretch_image
 from blender_backend import SCENES, blender_executable
 from visionsim_backend import visionsim_executable, simulate
 
@@ -161,7 +162,7 @@ def show():
     with preview_slot:
         st.success(f'{n} frames at {meta["fps"]} FPS; first-to-last duration {(n-1)/meta["fps"]:.4f} s')
         i=st.slider('Frame index',0,n-1,0)
-        a,b=st.columns(2); a.image(rgb[i],caption='Rendered RGB',use_container_width=True); b.image(bits[i]*255,caption='Binary SPAD',use_container_width=True)
+        a,b=st.columns(2); stretch_image(a, rgb[i], caption='Rendered RGB'); stretch_image(b, bits[i]*255, caption='Binary SPAD')
         c,d=st.columns(2)
         show_preview(c,blob,'depth',i+1,settings.get('depth',False))
         show_preview(d,blob,'flow',i+1,settings.get('flow',False))
