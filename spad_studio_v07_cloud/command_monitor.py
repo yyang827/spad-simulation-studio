@@ -1,15 +1,16 @@
 """Subprocess monitoring without Streamlit calls from worker threads."""
-import subprocess, time, threading, queue
+import subprocess, time, threading, queue, os, signal
 from collections import deque
 
 
-def run_command(cmd, cwd=None, env=None, timeout=600, progress=None):
+def run_command(cmd, cwd=None, env=None, timeout=600, progress=None, log_sink=None):
     cmd = [str(x) for x in cmd]
     started = time.monotonic()
     lines = deque(maxlen=200)
     q = queue.Queue()
+    if log_sink: log_sink("COMMAND: " + repr(cmd))
     p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT, text=True, errors='replace', bufsize=1)
+                         stderr=subprocess.STDOUT, text=True, errors='replace', bufsize=1, start_new_session=(os.name == "posix"))
     def reader():
         try:
             for line in p.stdout:
@@ -26,7 +27,9 @@ def run_command(cmd, cwd=None, env=None, timeout=600, progress=None):
             try:
                 line = q.get(timeout=0.5)
                 if line is None: ended = True
-                else: lines.append(line)
+                else:
+                    lines.append(line)
+                    if log_sink: log_sink(line)
             except queue.Empty:
                 pass
             if progress: progress('\n'.join(lines))
@@ -35,6 +38,9 @@ def run_command(cmd, cwd=None, env=None, timeout=600, progress=None):
         return '\n'.join(lines)
     finally:
         if p.poll() is None:
-            p.kill()
+            if os.name == "posix":
+                try: os.killpg(p.pid, signal.SIGKILL)
+                except ProcessLookupError: pass
+            else: p.kill()
             p.wait()
         p.stdout.close()

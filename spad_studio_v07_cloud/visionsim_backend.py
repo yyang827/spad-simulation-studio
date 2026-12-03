@@ -16,8 +16,8 @@ def visionsim_executable():
         if p.is_file(): return str(p)
     return shutil.which('visionsim')
 
-def run(cmd, cwd, env=None, progress=None):
-    return run_command(cmd, cwd=cwd, env=env, progress=progress)
+def run(cmd, cwd, env=None, progress=None, log_sink=None):
+    return run_command(cmd, cwd=cwd, env=env, progress=progress, log_sink=log_sink)
 
 def diagnose_blender(blender, cwd):
     script = """
@@ -59,7 +59,7 @@ def decode_frame(folder, entry, width):
         raise ValueError('Packed width mismatch')
     return np.unpackbits(arr[int(entry['offset'])], axis=1, count=width, bitorder='big')
 
-def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, light, factor, seed, depth, flow, progress=None):
+def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, light, factor, seed, depth, flow, progress=None, log_sink=None):
     started = time.monotonic()
     timings = {}
     stage = None
@@ -71,6 +71,7 @@ def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, lig
         if stage is not None: timings[stage] = round(time.monotonic()-stage_start, 3)
         stage = name
         stage_start = time.monotonic()
+        if log_sink: log_sink("STAGE: " + name)
         report()
     workdir = Path(workdir).resolve()
     blender, vs = blender_executable(), visionsim_executable()
@@ -79,7 +80,7 @@ def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, lig
         raise ValueError('Invalid simulation settings')
     blend=workdir/'scene.blend'; output=workdir/'dataset'
     begin("Create Blender scene")
-    run([blender,'--background','--factory-startup','--python-exit-code','1','--python',ROOT/'virtual_camera_scene.py','--','--scene',scene,'--output',blend,'--frames',frames,'--width',width,'--fps',fps,'--motion',motion,'--distance',distance,'--rotation',rotation,'--light',light],workdir,progress=report)
+    run([blender,'--background','--factory-startup','--python-exit-code','1','--python',ROOT/'virtual_camera_scene.py','--','--scene',scene,'--output',blend,'--frames',frames,'--width',width,'--fps',fps,'--motion',motion,'--distance',distance,'--rotation',rotation,'--light',light],workdir,progress=report, log_sink=log_sink)
     cmd=[vs,'blender.render-animation',blend,output,'--frame-start','1','--frame-end',frames,'--config.width',width,'--config.height',width,'--config.no-autoexec']
     if depth: cmd.append('--config.include-depths')
     if flow: cmd.append('--config.include-flows')
@@ -94,7 +95,7 @@ def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, lig
             create_blender_wrapper
         )
 
-        cloud_env = setup_blender_dependencies(progress=report)
+        cloud_env = setup_blender_dependencies(progress=report, log_sink=log_sink)
         wrapper = create_blender_wrapper(blender)
         diagnostic_executable = wrapper
 
@@ -105,9 +106,19 @@ def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, lig
 
     begin("VisionSIM startup and ground truth rendering")
     try:
-        run(cmd, workdir, env=cloud_env, progress=report)
+        run(cmd, workdir, env=cloud_env, progress=report, log_sink=log_sink)
     except (RuntimeError, TimeoutError) as e:
-        diagnostics = diagnose_blender(diagnostic_executable, workdir)
+        if log_sink: log_sink(str(e))
+        try:
+            diagnostics = diagnose_blender(diagnostic_executable, workdir)
+        except Exception as diagnostic_error:
+            diagnostics = str(diagnostic_error)
+        if log_sink: log_sink(diagnostics)
+        if log_sink:
+            for path in (workdir / "logs").rglob("*"):
+                if path.is_file() and path.suffix.lower() in (".log", ".txt", ""):
+                    try: log_sink("CHILD LOG: " + str(path.name) + "\n" + path.read_text(errors="replace"))
+                    except OSError: pass
         raise RuntimeError(
             'BLENDER DIAGNOSTICS:\n'
             + diagnostics
@@ -117,7 +128,7 @@ def simulate(workdir, scene, frames, fps, width, motion, distance, rotation, lig
 
     begin('Generate SPAD frames')
     spad=output/'spad'
-    run([vs,'emulate.spad','--input-dir',output/'frames','--output-dir',spad,'--factor',factor,'--seed',seed],workdir,progress=report)
+    run([vs,'emulate.spad','--input-dir',output/'frames','--output-dir',spad,'--factor',factor,'--seed',seed],workdir,progress=report, log_sink=log_sink)
     begin('Validate and decode outputs')
     meta=json.loads((spad/'transforms.json').read_text())
     entries=meta['frames']; rgb_paths=sorted((output/'frames').rglob('*.png'))

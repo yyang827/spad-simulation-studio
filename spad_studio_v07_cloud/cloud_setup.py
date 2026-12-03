@@ -5,7 +5,7 @@ from pathlib import Path
 DEPS = Path.home() / ".spad_blender_deps"
 
 
-def setup_blender_dependencies(progress=None):
+def setup_blender_dependencies(progress=None, log_sink=None):
     DEPS.mkdir(parents=True, exist_ok=True)
 
     marker = DEPS / ".installed"
@@ -20,7 +20,7 @@ def setup_blender_dependencies(progress=None):
             "visionsim==0.2.0"
         ]
 
-        run_command(cmd, timeout=900, progress=progress)
+        run_command(cmd, timeout=900, progress=progress, log_sink=log_sink)
 
         marker.touch()
 
