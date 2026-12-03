@@ -7,8 +7,12 @@ import cv2
 import streamlit as st
 from engine import FACTORS, download_youtube, generate_zip, read_image_zip, read_video, accumulate_from_zip
 
-st.set_page_config(page_title='SPAD Simulation Studio v0.8', layout='wide')
-page = st.sidebar.radio('Workspace', ['Dataset Generator', 'Virtual Camera Simulation', 'SPAD Data Converter'])
+st.set_page_config(page_title='SPAD Simulation Studio', layout='wide', initial_sidebar_state='collapsed')
+from ui_styles import apply_styles
+apply_styles()
+st.markdown('### SPAD Simulation Studio · v0.8.5')
+page = st.radio('Workspace', ['Dataset Generator', 'Virtual Camera Simulation', 'SPAD Data Converter'], horizontal=True, label_visibility='collapsed')
+st.divider()
 if page == 'Virtual Camera Simulation':
     from virtual_camera_ui import show
     show()
@@ -76,7 +80,7 @@ if page == 'SPAD Data Converter':
             except Exception as e:
                 st.error(str(e))
     st.stop()
-st.title('SPAD Simulation Studio v0.8')
+st.header('Dataset Generator')
 st.caption('Video / YouTube / rendered RGB → temporal sampling → binary SPAD dataset')
 st.info('Research prototype. Built-in Blender scenes are available when Blender is installed on the server. VisionSIM is available in the separate Virtual Camera workspace when configured. Arbitrary .blend uploads are disabled. RIFE requires a separate executable.')
 
