@@ -31,9 +31,14 @@ def create_blender_wrapper(blender):
 
     wrapper = DEPS / "blender-wrapper"
 
+    hook = Path(__file__).resolve().with_name('blender_preview_compat.py')
     script = (
         "#!/bin/sh\n"
         f"export PYTHONPATH={shlex.quote(str(DEPS))}\n"
+        'if [ "$1" = "-b" ]; then\n'
+        f'  exec {shlex.quote(str(blender))} --background --disable-autoexec '
+        f'--python-use-system-env --python {shlex.quote(str(hook))} "$@"\n'
+        'fi\n'
         f"exec {shlex.quote(str(blender))} "
         '--python-use-system-env "$@"\n'
     )
