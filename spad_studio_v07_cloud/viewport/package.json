@@ -1,0 +1,11 @@
+{
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "scripts": {
+    "build": "esbuild main.js --bundle --minify --format=esm --outfile=bundle.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}

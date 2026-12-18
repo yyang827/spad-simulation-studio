@@ -91,3 +91,16 @@ Close each plot window to finish its script. The plotting scripts write PNG resu
 - No calibrated real-sensor comparison or quantitative SPAD reconstruction evaluation.
 - No explicit occlusion handling or independent ground-truth flow error measurement.
 - Future work: static-scene noise tests, additional motion and illumination settings, photon-budget comparisons, SPAD-only motion estimation, and real-sensor validation.
+
+### Camera viewport regression check
+
+Generate a native ZIP from each revision with identical Blender and VisionSIM
+versions, settings and seed. Run this check using the studio's Python environment.
+
+```sh
+python validation/compare_camera_runs.py before.zip after.zip
+```
+
+This checks archive membership, run settings, camera metadata, decoded RGB
+pixels and packed SPAD arrays. It does not compare timing, internal SQLite or
+Blender serialization, or EXR values.
