@@ -1,8 +1,10 @@
 # SPAD Simulation Studio — Preliminary Validation
 
-These experiments evaluate dataset usability, multi-frame accumulation, and motion alignment using a synthetic VisionSIM dataset generated with SPAD Simulation Studio. They do not establish physical accuracy against a real SPAD sensor.
+**New to interpolation?** Start with [Experiment 4 in English](interpolation/README.md) or [中文入门说明](interpolation/README.zh-CN.md). You can inspect the results without installing anything.
 
-## Experimental settings
+Experiments 1–3 use a synthetic VisionSIM dataset to check dataset usability, frame accumulation and motion alignment. Experiment 4 uses separate Blender RGB renders to check how well the Dataset Generator predicts missing frames. Physical accuracy against a real SPAD sensor remains unverified.
+
+## Experimental settings for Experiments 1–3
 
 | Parameter | Value |
 |---|---|
@@ -61,7 +63,19 @@ Relative reduction is calculated as $100(1-\overline{MSE}_{after}/\overline{MSE}
 
 Pair 10 shows very little improvement and requires investigation. These results are preliminary evidence of RGB alignment consistency, not proof of exact flow accuracy or improved SPAD reconstruction. The sign convention was selected using the same sequence; independent testing and occlusion-aware evaluation remain necessary.
 
-## Reproduction instructions
+## Experiment 4 — Can the Studio predict missing video frames?
+
+Imagine seeing a moving ball in frames 49 and 57. Where should it be in frame 53? Blender rendered all three, but the interpolation methods only saw the two endpoints of this interval. The first image below gives the answer.
+
+| Blender reference | Repeat | Linear blend | Optical flow |
+| --- | --- | --- | --- |
+| ![Ball at the correct position](interpolation/examples/reference.png) | ![Ball stays at its earlier position](interpolation/examples/Repeat.png) | ![Two overlapping ball positions](interpolation/examples/Linear.png) | ![Ball near the correct position with a distorted edge](interpolation/examples/Flow.png) |
+
+At 8× interpolation (30 to 240 FPS), **optical flow had the lowest mean squared error on 164 of 168 missing frames** across three synthetic clips. Linear blending won the other four. This tests RGB prediction before SPAD sampling. Experiment 3 asks a different question about aligning existing frames.
+
+[Walkthrough and reproduction steps](interpolation/README.md) · [中文图解](interpolation/README.zh-CN.md) · [Slow-motion video](interpolation/examples/comparison.mp4) · [Results by scene](interpolation/data/summary.csv)
+
+## Reproduction instructions for Experiments 1–3
 
 1. Follow the [Studio installation guide](../spad_studio_v07_cloud/README.md).
 2. Generate a native VisionSIM dataset using the settings above and download the ZIP.
@@ -86,7 +100,7 @@ Close each plot window to finish its script. The plotting scripts write PNG resu
 
 ## Limitations and future work
 
-- One synthetic scene and one reported random seed; broader testing is needed.
+- Experiments 1–3 use one synthetic scene. Experiment 4 uses three short synthetic sequences, each with one motion setting. Broader testing is needed.
 - Packed-array decoding assumes big-endian bit order within each byte; independent verification is pending.
 - No calibrated real-sensor comparison or quantitative SPAD reconstruction evaluation.
 - No explicit occlusion handling or independent ground-truth flow error measurement.

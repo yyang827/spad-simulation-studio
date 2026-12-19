@@ -89,6 +89,12 @@ A separate experiment used exported VisionSIM flow EXR data to align adjacent RG
 
 These are developer-reported preliminary results on one simulated sequence. They measure RGB alignment, not SPAD reconstruction accuracy or absolute optical-flow accuracy. One pair showed only a small improvement. The motion-compensation and flow-validation scripts and plots are not included in this documentation update.
 
+## Experiment 4 — Predicting missing RGB frames
+
+How well can Dataset Generator fill the seven missing frames between two images? We compared Repeat, Linear and Optical Flow with direct Blender renders. At 8× interpolation, Optical Flow had the smallest pixel error on 164 of 168 hidden frames across three short synthetic clips.
+
+[See the pictures and run the test](../validation/interpolation/README.md) · [中文入门说明](../validation/interpolation/README.zh-CN.md)
+
 ## Example Local Performance
 
 Single Windows run: Rotating Cube, linear camera travel 0.5 Blender units, object rotation 30 degrees, 12 frames at 120 FPS, 256 x 256 pixels, light energy 650, VisionSIM factor 1.0, seed 42, depth and optical flow enabled.
