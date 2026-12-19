@@ -91,3 +91,42 @@ Close each plot window to finish its script. The plotting scripts write PNG resu
 - No calibrated real-sensor comparison or quantitative SPAD reconstruction evaluation.
 - No explicit occlusion handling or independent ground-truth flow error measurement.
 - Future work: static-scene noise tests, additional motion and illumination settings, photon-budget comparisons, SPAD-only motion estimation, and real-sensor validation.
+
+### Camera viewport regression check
+
+Generate a native ZIP from each revision with identical Blender and VisionSIM
+versions, settings and seed. Run this check using the studio's Python environment.
+
+```sh
+python validation/compare_camera_runs.py before.zip after.zip
+```
+
+This checks archive membership, run settings, camera metadata, decoded RGB
+pixels and packed SPAD arrays. It does not compare timing, internal SQLite or
+Blender serialization, or EXR values.
+
+### Blender 4.3 preview compatibility
+
+On the Linux cloud worker, VisionSIM 0.2.0 sets zero gamma on Raw depth and
+flow preview PNGs. Blender 4.3.2 passes the reciprocal to OpenColorIO and the
+worker can exit during compositing. The Blender startup hook changes only
+those zero-gamma PNG outputs to identity gamma. It leaves EXR nodes, RGB
+output, and the saved scene alone.
+
+To check this path, export a two-frame Rotating Cube dataset with both EXR
+options enabled, 128 pixels, 120 FPS, factor 1 and seed 42. Use the same Blender
+installation and the exported trusted scene for a control with auxiliary PNGs
+disabled. From the repository root, use fresh paths and the studio environment.
+
+```sh
+visionsim blender.render-animation scene.blend control --frame-start 1 --frame-end 2 \
+  --config.width 128 --config.height 128 --config.no-autoexec \
+  --config.include-depths --config.include-flows --config.no-previews
+visionsim emulate.spad --input-dir control/frames --output-dir control/spad --factor 1.0 --seed 42
+python validation/check_preview_compat.py control visionsim_dataset.zip
+```
+
+Use the same Blender executable or dependency wrapper for the control via
+`--config.executable` if necessary. The check requires OpenEXR 3.3+ and
+compares decoded EXR channels, RGB pixels, SPAD arrays and camera metadata.
+It also verifies the preview frame indices and dimensions.

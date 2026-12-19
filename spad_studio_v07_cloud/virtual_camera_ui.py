@@ -13,6 +13,7 @@ from pathlib import PurePosixPath
 from PIL import Image
 import numpy as np
 import streamlit as st
+from camera_preview import mount, completed_rgb
 from ui_styles import stretch_image
 from blender_backend import SCENES, blender_executable
 from visionsim_backend import visionsim_executable, simulate
@@ -59,12 +60,12 @@ def show():
     viewport, properties = st.columns([2, 1], gap='medium')
     with viewport:
         st.markdown('#### Camera viewport')
-        preview_slot = st.container()
+        preview_slot = st.empty()
     with properties:
         st.markdown('#### Properties')
+        scene=st.selectbox('Scene', SCENES)
         with st.form('virtual_settings'):
             with st.expander('Scene & motion', expanded=True):
-                scene=st.selectbox('Scene',SCENES)
                 motion=st.selectbox('Camera motion',['Static','Linear','Orbit'],index=1)
                 distance=st.slider('Camera travel (Blender units; orbit arc length)',0.,3.,.5)
                 rotation=st.slider('Object motion angle (degrees)',0,360,30)
@@ -79,6 +80,8 @@ def show():
             with st.expander('Dataset outputs', expanded=True):
                 depth=st.checkbox('Depth EXR',True); flow=st.checkbox('Optical flow EXR',True)
                 go=st.form_submit_button('Render and simulate',disabled=not ready)
+    if go or 'virtual_result' not in st.session_state or st.session_state.virtual_result[-1]['scene'] != scene:
+        update = mount(preview_slot, scene, frames)
     if go:
         st.session_state.pop('virtual_result',None)
         st.subheader('Simulation progress')
@@ -108,6 +111,8 @@ def show():
         status.info('Starting simulation')
         show_stages(None, {})
         current = ['Starting simulation']
+        last_scan = [0.0]
+        last_count = [-1]
         last_update = [0.0]
         last_total = [0.0]
         with tempfile.TemporaryDirectory() as td:
@@ -120,6 +125,17 @@ def show():
                     changed = current[0] != stage
                     current[0] = stage
                     last_total[0] = total
+                    now = time.monotonic()
+                    if stage == stages[2]:
+                        if changed or now - last_scan[0] >= .2:
+                            last_scan[0] = now
+                            count = completed_rgb(Path(td) / 'dataset' / 'frames')
+                            if count > last_count[0]:
+                                update('Blender · RGB rendering', count)
+                                last_count[0] = count
+                    elif changed:
+                        label = {stages[3]: 'SPAD simulation', 'Complete': 'Finalizing dataset'}
+                        update(label.get(stage, stage))
                     if not changed and time.monotonic()-last_update[0] < 1:
                         return
                     last_update[0] = time.monotonic()
@@ -137,16 +153,19 @@ def show():
                     log_box.code(log[-12000:] or 'No new subprocess output.', language='text')
                 try:
                     st.session_state.virtual_result=simulate(td,scene,frames,fps,width,motion,distance,rotation,light,factor,int(seed),depth,flow,progress=progress,log_sink=sink)
+                    update('Dataset ready', frames, 'complete')
+                    time.sleep(1.2)
                     status.success('Simulation complete')
                     show_stages('Complete', latest_timings)
                     stage_box.write(f'Total elapsed: {last_total[0]:.2f}s')
                     log_box.empty()
                     sink('Simulation complete')
                 except Exception as exc:
+                    update('Failed · ' + current[0], state='failed')
+                    viewport.error(str(exc)[-4000:])
                     sink(traceback.format_exc())
                     status.error('Failed: '+current[0])
                     show_stages(current[0], latest_timings, failed=True)
-                    st.error(str(exc)[-4000:])
             st.session_state.virtual_logs = log_path.read_text(encoding='utf-8')
     if 'virtual_logs' in st.session_state:
         logs = st.session_state.virtual_logs
@@ -155,11 +174,12 @@ def show():
             st.code(logs, language='text')
         st.caption('Full logs are available after completion or failure. Logs may contain local paths; review before sharing.')
     if 'virtual_result' not in st.session_state:
-        preview_slot.info('No dataset yet. Configure the scene in Properties, then select Render and simulate.')
         return
     blob,meta,rgb,bits,settings=st.session_state.virtual_result
     n=len(bits)
-    with preview_slot:
+    results = preview_slot if settings['scene'] == scene else viewport
+    with results.container():
+        st.caption('Simulation results · ' + settings['scene'])
         st.success(f'{n} frames at {meta["fps"]} FPS; first-to-last duration {(n-1)/meta["fps"]:.4f} s')
         i=st.slider('Frame index',0,n-1,0)
         a,b=st.columns(2); stretch_image(a, rgb[i], caption='Rendered RGB'); stretch_image(b, bits[i]*255, caption='Binary SPAD')

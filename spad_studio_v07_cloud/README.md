@@ -111,3 +111,29 @@ Mean detection fraction: 0.2379. Timings are from one run and are not a general 
 - Evaluate static-scene accumulation and motion compensation quantitatively.
 - Compare simulated measurements with real SPAD data under matched conditions.
 - Test fresh Windows installations and investigate cloud deployment limitations.
+
+### Interactive camera preview
+
+Open **Virtual Camera Simulation**. Drag or use one finger to orbit the subject.
+Scroll or pinch to zoom. **Reset View** restores the initial orbit and zoom.
+These controls only affect the illustration. The simulator uses the values in
+Properties. Selecting a new scene updates the preview immediately. Previous
+results stay labeled with their original scene until a new run starts.
+
+The red boundary shows the fraction of requested RGB frames with a complete PNG
+end chunk. This is a frame count, not an estimate of elapsed or remaining time.
+Other stages pulse when there is no reliable count. VisionSIM preallocates SPAD
+arrays, so their size cannot measure progress. The final red model indicates
+successful dataset creation. The images that follow are actual dataset outputs.
+
+The component requires Streamlit 1.52+ and WebGL 2 for 3D. Status text works
+without WebGL. The bundled Three.js module is served locally. To rebuild after
+editing JavaScript, run the following from the app directory.
+
+```sh
+cd viewport
+npm ci
+npm run build
+```
+
+Commit the updated bundle alongside its source. Node is unnecessary at runtime.
